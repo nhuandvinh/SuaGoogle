@@ -1,0 +1,53 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Giải nén mã nguồn
+        run: unzip -o -q SuaGoogle-src.zip
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build APK
+        run: |
+          set -o pipefail
+          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
+
+      - name: Báo lỗi biên dịch (nếu có)
+        if: failure()
+        run: |
+          msg=$(grep -E "^e: |error:|What went wrong" -A3 build.log | head -40 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
+          echo "::error title=Loi build::${msg}"
+
+      - name: Đổi tên file APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk SuaGoogle.apk
+
+      - name: Lưu APK (Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: SuaGoogle-apk
+          path: SuaGoogle.apk
+
+      - name: Tạo bản phát hành (Releases) để tải thẳng về điện thoại
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Sửa Google – bản ${{ github.run_number }}
+          files: SuaGoogle.apk
